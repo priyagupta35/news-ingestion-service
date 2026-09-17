@@ -1,5 +1,5 @@
 spring.application.name=news-ingestion-service
-server.port=${PORT:8081}
+server.port=${PORT:1000}
 
 spring.datasource.url=jdbc:postgresql://your-db-host:5432/neondb?sslmode=require&channel_binding=require
 spring.datasource.username=neondb_owner
