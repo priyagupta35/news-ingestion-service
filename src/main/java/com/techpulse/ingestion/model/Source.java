@@ -5,69 +5,51 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-//import sun.jvm.hotspot.gc.shared.Generation;
 
+/**
+ * JPA entity mapping to the shared {@code sources} table.
+ */
+@Entity
+@Table(
+    name = "sources",
+    indexes = {
+        @Index(name = "idx_sources_name", columnList = "name")
+    }
+)
+public class Source {
 
-    @Entity
-    @Table(name="sources")
-    public class Source{
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private int id;
 
-        @Id
-        @GeneratedValue(strategy=GenerationType.IDENTITY)
-        private int id;
+    @Column(name = "name", nullable = false)
+    private String name;
 
-        @Column(name="name",nullable=false)
-        private String name;
+    @Column(name = "website_url")
+    private String websiteUrl;
 
-        @Column(name="website_url")
-        private String websiteUrl;
+    @Column(name = "country")
+    private String country;
 
-        @Column(name="country")
-        private String country;
+    public Source() {}
 
-        public Source() {}
-
-        public Source(String name,String websiteUrl,String country)
-        {
-            this.name=name;
-            this.websiteUrl=websiteUrl;
-            this.country=country;
-        }
-
-        public int getId() {
-            return id;
-        }
-
-        public void setId(int id) {
-            this.id = id;
-        }
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        public String getWebsiteUrl() {
-            return websiteUrl;
-        }
-
-        public void setWebsiteUrl(String websiteUrl) {
-            this.websiteUrl = websiteUrl;
-        }
-
-        public String getCountry() {
-            return country;
-        }
-
-        public void setCountry(String country) {
-            this.country = country;
-        }
-
+    public Source(String name, String websiteUrl, String country) {
+        this.name = name;
+        this.websiteUrl = websiteUrl;
+        this.country = country;
     }
 
-    
+    public int getId() { return id; }
+    public void setId(int id) { this.id = id; }
 
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+
+    public String getWebsiteUrl() { return websiteUrl; }
+    public void setWebsiteUrl(String websiteUrl) { this.websiteUrl = websiteUrl; }
+
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
+}

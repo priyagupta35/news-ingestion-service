@@ -1,54 +1,36 @@
-
 package com.techpulse.ingestion.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
-@JsonIgnoreProperties(ignoreUnknown=true)
-public
-class NewsArticleDto {
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class NewsArticleDto {
+
+    private String author;
     private String title;
-    private String description; // maps to our summary field
+    private String description;
     private String url;
+    private String urlToImage;
     private String publishedAt;
     private NewsSourceDto source;
 
-    public String getTitle() {
-        return title;
-    }
+    public String getAuthor() { return author; }
+    public void setAuthor(String author) { this.author = author; }
 
-    public void setTitle(String title) {
-        this.title = title;
-    }
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
 
-    public String getDescription() {
-        return description;
-    }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
 
-    public void setDescription(String description) {
-        this.description = description;
-    }
+    public String getUrl() { return url; }
+    public void setUrl(String url) { this.url = url; }
 
-    public String getUrl() {
-        return url;
-    }
+    public String getUrlToImage() { return urlToImage; }
+    public void setUrlToImage(String urlToImage) { this.urlToImage = urlToImage; }
 
-    public void setUrl(String url) {
-        this.url = url;
-    }
+    public String getPublishedAt() { return publishedAt; }
+    public void setPublishedAt(String publishedAt) { this.publishedAt = publishedAt; }
 
-    public String getPublishedAt() {
-        return publishedAt;
-    }
-
-    public void setPublishedAt(String publishedAt) {
-        this.publishedAt = publishedAt;
-    }
-
-    public NewsSourceDto getSource() {
-        return source;
-    }
-
-    public void setSource(NewsSourceDto source) {
-        this.source = source;
-    }
+    public NewsSourceDto getSource() { return source; }
+    public void setSource(NewsSourceDto source) { this.source = source; }
 }

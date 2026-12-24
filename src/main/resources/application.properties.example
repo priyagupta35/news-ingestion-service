@@ -1,18 +1,29 @@
 spring.application.name=news-ingestion-service
 server.port=${PORT:8081}
 
-spring.datasource.url=jdbc:postgresql://your-db-host:5432/neondb?sslmode=require&channel_binding=require
-spring.datasource.username=neondb_owner
-spring.datasource.password=db_password
-
+# PostgreSQL Database (Neon Serverless or Local PostgreSQL)
+spring.datasource.url=jdbc:postgresql://your-neon-host.neon.tech:5432/neondb?sslmode=require
+spring.datasource.username=your_db_username
+spring.datasource.password=your_db_password
 spring.datasource.driver-class-name=org.postgresql.Driver
+
+# JPA & Hibernate Settings
 spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect
 spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
+spring.jpa.show-sql=false
 spring.jpa.open-in-view=false
 
-jwt.secret=${JWT_SECRET:default-secret-key-32-chars-minimum-for-local}
-jwt.expiration=${JWT_EXPIRATION:3600000}
+# NewsAPI Configuration
+newsapi.key=your_newsapi_key_here
+newsapi.url=https://newsapi.org/v2/top-headlines
+newsapi.country=us
+newsapi.category=technology
+newsapi.page-size=25
 
-newsapi.key=REDACTED_NEWSAPI_KEY
-newsapi.url=https://newsapi.org/v2/top-headlines?country=us&category=technology&apiKey=
+# Scheduler & Ingestion Settings
+ingestion.scheduler.enabled=true
+ingestion.scheduler.fixed-rate-ms=1800000
+ingestion.scheduler.initial-delay-ms=15000
+ingestion.http.connect-timeout-ms=5000
+ingestion.http.read-timeout-ms=10000
+ingestion.default-category=Technology

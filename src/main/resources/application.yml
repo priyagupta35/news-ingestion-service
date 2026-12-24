@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: news-ingestion-service
+  jpa:
+    hibernate:
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
+    open-in-view: false
+    show-sql: false
+
+server:
+  port: ${PORT:8081}
+
+newsapi:
+  key: ${NEWSAPI_KEY:}
+  url: ${NEWSAPI_URL:https://newsapi.org/v2/top-headlines}
+  country: ${NEWSAPI_COUNTRY:us}
+  category: ${NEWSAPI_CATEGORY:technology}
+  page-size: ${NEWSAPI_PAGE_SIZE:25}
+
+ingestion:
+  scheduler:
+    enabled: ${INGESTION_SCHEDULER_ENABLED:true}
+    fixed-rate-ms: ${INGESTION_FIXED_RATE_MS:1800000}
+    initial-delay-ms: ${INGESTION_INITIAL_DELAY_MS:15000}
+  http:
+    connect-timeout-ms: ${INGESTION_HTTP_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${INGESTION_HTTP_READ_TIMEOUT_MS:10000}
+  default-category: ${INGESTION_DEFAULT_CATEGORY:Technology}
+  internal-api-key: ${INGESTION_INTERNAL_API_KEY:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

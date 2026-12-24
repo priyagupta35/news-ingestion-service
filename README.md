@@ -1,186 +1,169 @@
-<div align="center">
+# News Ingestion Service
 
-# News Ingestion Service 🔄
-### Automated Tech News Ingestion Pipeline for TechPulse
-
-[![Java](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/projects/jdk/17/)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![Spring Data JPA](https://img.shields.io/badge/Spring_Data-JPA-6DB33F?style=for-the-badge&logo=spring&logoColor=white)](https://spring.io/projects/spring-data-jpa)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon_Cloud-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](https://neon.tech/)
-[![Docker](https://img.shields.io/badge/Docker-Containerized-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![Render](https://img.shields.io/badge/Render-Deployed-46E3B7?style=for-the-badge&logo=render&logoColor=black)](https://render.com/)
-
-<p align="center">
-  A dedicated data ingestion microservice for the <b><a href="https://github.com/priyagupta35/techpulse">TechPulse</a></b> platform.<br/>
-  Periodically fetches live technology headlines from <b>NewsAPI</b> every 30 minutes, applies URL-level deduplication, resolves publisher sources, and persists structured articles into a shared <b>Neon PostgreSQL</b> database.
-</p>
+Automated and on-demand technology news ingestion microservice for the **TechPulse** platform. Fetches headlines from NewsAPI, validates and normalizes metadata and UTC timestamps, prevents duplicate persistence, and writes structured articles into the shared **Neon PostgreSQL** database.
 
 ---
 
-</div>
-
-## 🌐 Live Cloud Deployment
-
-| Service Component | Endpoint URL | Status |
-| :--- | :--- | :--- |
-| **Service Root** | [`https://news-ingestion-service-3.onrender.com/`](https://news-ingestion-service-3.onrender.com/) | `200 OK` |
-| **Health Check** | [`https://news-ingestion-service-3.onrender.com/api/ingestion/health`](https://news-ingestion-service-3.onrender.com/api/ingestion/health) | `200 OK` |
-| **Manual Trigger** | [`POST https://news-ingestion-service-3.onrender.com/api/ingestion/fetch`](https://news-ingestion-service-3.onrender.com/api/ingestion/fetch) | `Authenticated / Admin` |
-
-> ℹ️ **Note:** Hosted on Render Free Tier. If inactive, the service may take 30–60 seconds to spin up on first request.
-
----
-
-## 📌 Role in the TechPulse Ecosystem
+## Architecture Overview
 
 ```
   ┌────────────────────────┐
   │      NewsAPI.org       │
+  │  (/v2/top-headlines)   │
   └───────────┬────────────┘
-              │ (every 30 mins / cron)
+              │ HTTPS + X-Api-Key header
               ▼
   ┌──────────────────────────────────────────────────┐
-  │           News Ingestion Service (Port 8081)     │  <-- THIS SERVICE
-  │   • Scheduled polling via @Scheduled             │
-  │   • Duplicate detection via existsByUrl()        │
-  │   • Source normalization (findOrCreateSource)    │
+  │         News Ingestion Service (Port 8081)       │
+  │  • @Scheduled Polling + Manual Trigger (/fetch)  │
+  │  • Rate Limit (429) & Error Handling             │
+  │  • URL SHA-256 Deduplication + Concurrency Guard │
+  │  • UTC Timestamp Normalization                   │
+  │  • OpenAPI / Swagger UI (/swagger-ui.html)       │
   └───────────────────┬──────────────────────────────┘
-                      │ writes
+                      │ JDBC / JPA
                       ▼
   ┌──────────────────────────────────────────────────┐
   │        PostgreSQL Database (Neon Cloud)          │
-  └───────────────────▲──────────────────────────────┘
-                      │ reads
-  ┌───────────────────┴──────────────────────────────┐
-  │         News Delivery Service (Port 8080)        │
-  │   • User REST APIs & JWT Security                │
-  │   • AI Summaries via DeepSeek / Ollama           │
+  │         (Shared with Delivery Service)           │
   └──────────────────────────────────────────────────┘
 ```
 
-The News Ingestion Service operates completely decoupled from user-facing read traffic:
-- **Zero Impact on Read Latency:** Data scraping and external HTTP requests never block end-user article queries.
-- **Shared Data Layer:** Ingested articles are written directly to PostgreSQL (Neon Cloud), immediately becoming available to [News Delivery Service](https://github.com/priyagupta35/news-delivery-service).
-- **Inter-Service Communication:** News Delivery Service can trigger on-demand scraping by calling `POST /api/ingestion/fetch` over internal REST.
+---
+
+## Technology Stack
+
+- **Java 17**
+- **Spring Boot 4.1.0** (Web MVC, Data JPA, Security, Validation, Scheduling, Actuator)
+- **PostgreSQL** (Neon Serverless in production) & **H2** (test profile)
+- **Springdoc OpenAPI 3.0.0** (Swagger UI)
+- **JUnit 5 & Mockito**
+- **Docker** (multi-stage Temurin 17 build for Render)
 
 ---
 
-## ⚙️ Ingestion Engine Workflow
+## Features
 
-Every 30 minutes (`fixedRate = 1800000` ms), the `NewsIngestionService` executes:
-
-1. **HTTP Ingestion:** Queries NewsAPI top headlines for technology (`category=technology&country=us`) using Spring `RestTemplate`.
-2. **Data Sanitation & Filter:**
-   - Filters out removed, null, or corrupt article payloads (`[Removed]`).
-   - Validates article URLs.
-3. **Deduplication:** Checks the database via `articleRepository.existsByUrl(url)` before saving to prevent duplicate entries.
-4. **Source Resolution:** Finds existing news outlets or automatically provisions new entries via `findOrCreateSource()`.
-5. **Entity Persistence:** Saves the structured entity (`Article`) with default category, external source, timestamp, and status `APPROVED`.
+- **Scheduled & On-Demand Ingestion**:
+  - `@EnableScheduling` enabled via `SchedulingConfig` (configurable interval and toggle).
+  - Non-overlapping concurrency guard prevents duplicate concurrent runs.
+- **Secure NewsAPI Integration**:
+  - Sends `X-Api-Key` via HTTP headers rather than query strings and never logs API keys.
+  - Supports both base URLs (`https://newsapi.org/v2/top-headlines`) and legacy URLs containing query parameters.
+  - Handles HTTP `429 Too Many Requests` (extracts `Retry-After`), `401/403`, NewsAPI `"status": "error"` payloads, and connection/read timeouts.
+- **Validation, Normalization & Deduplication**:
+  - Filters `[Removed]`, blank titles, and missing/invalid URLs; handles missing descriptions, authors, and images safely.
+  - Normalizes ISO-8601 `publishedAt` timestamps to UTC (`LocalDateTime`).
+  - Deduplicates via in-batch tracking, `existsByUrlHash` / `existsByUrl`, and a unique database index on `url_hash`.
+- **Health, Status & OpenAPI**:
+  - `/api/ingestion/health` and `/actuator/health` verify database connectivity without exposing credentials or stack traces.
+  - `/api/ingestion/status` reports the latest run summary (`fetchedCount`, `savedCount`, `skippedCount`, `failedCount`, `rateLimited`).
 
 ---
 
-## 🔌 API Specification
+## Prerequisites
 
-| Method | Endpoint | Description | Access |
+- **Java 17+**
+- **Maven 3.9+** (or `./mvnw` / `mvnw.cmd`)
+- **PostgreSQL** (Neon Cloud or local PostgreSQL 15+)
+- **NewsAPI Key** from [newsapi.org](https://newsapi.org)
+
+---
+
+## Local Installation & Setup
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/priyagupta35/news-ingestion-service.git
+   cd news-ingestion-service
+   ```
+
+2. **Configure local properties or environment variables**
+   ```bash
+   cp src/main/resources/application.properties.example src/main/resources/application.properties
+   ```
+   Fill in your database credentials and `newsapi.key` in the gitignored `src/main/resources/application.properties`, or export environment variables.
+
+3. **Run locally**
+   ```bash
+   # Linux / macOS
+   ./mvnw spring-boot:run
+
+   # Windows
+   .\mvnw.cmd spring-boot:run
+   ```
+   Service starts at `http://localhost:8081`.
+
+---
+
+## Environment Variables (Placeholders)
+
+| Variable | Description | Example / Default |
+| :--- | :--- | :--- |
+| `PORT` | HTTP server port | `8081` |
+| `SPRING_DATASOURCE_URL` | PostgreSQL JDBC URL | `jdbc:postgresql://your-neon-host.neon.tech:5432/neondb?sslmode=require` |
+| `SPRING_DATASOURCE_USERNAME` | Database username | `your_db_username` |
+| `SPRING_DATASOURCE_PASSWORD` | Database password | `your_db_password` |
+| `NEWSAPI_KEY` | NewsAPI key (sent in `X-Api-Key` header) | `your_newsapi_key_here` |
+| `NEWSAPI_URL` | NewsAPI endpoint URL | `https://newsapi.org/v2/top-headlines` |
+| `NEWSAPI_COUNTRY` | Country code filter | `us` |
+| `NEWSAPI_CATEGORY` | Category filter | `technology` |
+| `NEWSAPI_PAGE_SIZE` | Articles per request (1–100) | `25` |
+| `INGESTION_SCHEDULER_ENABLED` | Enable background polling | `true` |
+| `INGESTION_FIXED_RATE_MS` | Poll interval in ms | `1800000` |
+| `INGESTION_INITIAL_DELAY_MS` | Initial delay before first poll | `15000` |
+| `INGESTION_DEFAULT_CATEGORY` | Default TechPulse category name | `Technology` |
+| `INGESTION_INTERNAL_API_KEY` | Optional `X-Ingestion-Key` for `POST /fetch` | *(empty by default)* |
+
+---
+
+## API Endpoints
+
+Interactive OpenAPI docs: `GET /swagger-ui.html` and `GET /v3/api-docs`.
+
+| Method | Path | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/` | Service status overview | Public |
-| `GET` | `/api/ingestion/health` | Health check endpoint for uptime monitoring | Public |
-| `GET` | `/api/ingestion/articles` | Retrieve all ingested articles directly | Public |
-| `POST` | `/api/ingestion/fetch` | Manually triggers the NewsAPI scraping pipeline | Public / Inter-service |
+| `GET` | `/` | Public | Service status metadata |
+| `GET` | `/api/ingestion/health` | Public | Database & service health check |
+| `GET` | `/api/ingestion/status` | Public | Last ingestion run summary & state |
+| `GET` | `/api/ingestion/articles` | Public | List all ingested articles |
+| `GET` | `/api/ingestion/articles/paged` | Public | Paginated & sorted ingested articles |
+| `POST` | `/api/ingestion/fetch` | Public / Optional `X-Ingestion-Key` | Trigger NewsAPI ingestion run |
+| `GET` | `/actuator/health` | Public | Spring Boot Actuator health probe |
 
 ---
 
-## 🛠️ Tech Stack & Dependencies
+## Testing & Building
 
-- **Language:** Java 17
-- **Framework:** Spring Boot 3.5.x (Spring MVC, Spring Data JPA, Spring Scheduling)
-- **Database:** PostgreSQL (Neon Serverless Cloud) / Hibernate ORM
-- **HTTP Client:** Spring `RestTemplate`
-- **External API:** NewsAPI.org
-- **Containerization:** Docker (Multi-stage Eclipse Temurin JRE build)
-- **Cloud Hosting:** Render Cloud Platform
+Tests run against an isolated H2 in-memory database (`test` profile) with mocked HTTP calls:
+
+```bash
+# Run unit and integration tests
+./mvnw test
+
+# Build executable JAR
+./mvnw clean package
+```
 
 ---
 
-## 🚀 Local Setup & Configuration
+## Docker & Render Deployment
 
-### Prerequisites
-- **JDK 17 or higher**
-- **Maven 3.8+** (or included `./mvnw`)
-- **PostgreSQL** database (Local or Neon Cloud)
-- **NewsAPI Key** (Free from [newsapi.org](https://newsapi.org))
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/priyagupta35/news-ingestion-service.git
-cd news-ingestion-service
-```
-
-### 2. Configure `application.properties`
-Copy the sample properties:
-```bash
-cp src/main/resources/application.properties.example src/main/resources/application.properties
-```
-
-Configure your environment variables / properties:
-```properties
-spring.application.name=news-ingestion-service
-server.port=${PORT:8081}
-
-# PostgreSQL Database
-spring.datasource.url=jdbc:postgresql://your-neon-host/neondb?sslmode=require
-spring.datasource.username=your_db_username
-spring.datasource.password=your_db_password
-spring.datasource.driver-class-name=org.postgresql.Driver
-spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect
-spring.jpa.hibernate.ddl-auto=update
-
-# NewsAPI Configuration
-newsapi.key=your_newsapi_key
-newsapi.url=https://newsapi.org/v2/top-headlines?country=us&category=technology&apiKey=
-```
-
-### 3. Run Locally
-```bash
-# Windows
-.\mvnw.cmd spring-boot:run
-
-# Linux / macOS
-./mvnw spring-boot:run
-```
-
-Service starts at `http://localhost:8081`.
-
-### 4. Run with Docker
 ```bash
 docker build -t news-ingestion-service .
 docker run -p 8081:8081 \
   -e PORT=8081 \
-  -e SPRING_DATASOURCE_URL="jdbc:postgresql://your-neon-host/neondb?sslmode=require" \
-  -e SPRING_DATASOURCE_USERNAME="your_username" \
-  -e SPRING_DATASOURCE_PASSWORD="your_password" \
-  -e NEWSAPI_KEY="your_newsapi_key" \
+  -e SPRING_DATASOURCE_URL="jdbc:postgresql://your-neon-host.neon.tech:5432/neondb?sslmode=require" \
+  -e SPRING_DATASOURCE_USERNAME="your_db_username" \
+  -e SPRING_DATASOURCE_PASSWORD="your_db_password" \
+  -e NEWSAPI_KEY="your_newsapi_key_here" \
   news-ingestion-service
 ```
 
 ---
 
-## 📁 Connected Repositories in the Ecosystem
+## Known Limitations
 
-| Repository | Architecture & Purpose |
-| :--- | :--- |
-| **[techpulse](https://github.com/priyagupta35/techpulse)** | The original monolithic Spring Boot codebase, full domain architecture, and MySQL schema. |
-| **[news-delivery-service](https://github.com/priyagupta35/news-delivery-service)** | User-facing microservice with JWT authentication, RBAC, and Spring AI (DeepSeek) article summarization. |
-| **[techpulse-docker](https://github.com/priyagupta35/techpulse-docker)** | Multi-container Docker Compose configuration spinning up MySQL and both microservices locally. |
-
----
-
-## 👩‍💻 Author
-
-**Priya Gupta**  
-*B.Tech in Computer Science & Business Systems (CSBS)*  
-*Netaji Subhash Engineering College, Kolkata*
-
-- **GitHub:** [@priyagupta35](https://github.com/priyagupta35)
-- **LinkedIn:** [Priya Gupta](https://www.linkedin.com/in/priya-gupta-b4a79528a/)
-- **Email:** [priyagupta.csbs@gmail.com](mailto:priyagupta.csbs@gmail.com)
+- **Metadata-only ingestion**: NewsAPI `/v2/top-headlines` provides article titles, short descriptions, author/source metadata, image URLs, and links—not full article body text.
+- **NewsAPI free-tier rate limits**: Frequent manual triggers or tight polling intervals can hit NewsAPI daily/hourly quotas (`429 Too Many Requests`).
+- **Render free-tier spin-down**: Inactive instances sleep and may take 30–60 seconds on the first wake-up request.
